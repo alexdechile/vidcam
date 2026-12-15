@@ -822,9 +822,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             if (!ok) _message.value = "No se pudo aislar el entorno; queda la toma original"
-            val currentVoice = _project.value.voiceover
-            if (currentVoice?.doubler?.enabled == true) {
-                resynthesizeDoubler(currentVoice.doubler)
+            val currentDoubler = _project.value.voiceover?.doubler
+            if (currentDoubler?.enabled == true) {
+                resynthesizeDoubler(currentDoubler)
             }
         }
     }
@@ -883,10 +883,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         update("voice-denoise") { project ->
             project.copy(voiceover = project.voiceover?.copy(denoise = enabled))
         }
+        val trackDoubler = track.doubler
         if (enabled && track.processedUri == null && !_voiceProcessing.value) {
             processVoiceover(track)
-        } else if (track.doubler?.enabled == true) {
-            updateVoiceDoublerConfig(track.doubler, immediate = true)
+        } else if (trackDoubler?.enabled == true) {
+            updateVoiceDoublerConfig(trackDoubler, immediate = true)
         }
     }
 

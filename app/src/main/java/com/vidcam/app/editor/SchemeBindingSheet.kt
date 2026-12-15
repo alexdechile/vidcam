@@ -194,11 +194,12 @@ fun SchemeBindingSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // 1. Slot de Fondo
-                if (scheme.background != null) {
+                val schemeBackground = scheme.background
+                if (schemeBackground != null) {
                     item {
                         BackgroundSlotRow(
                             binding = binding.background,
-                            kenBurnsLabel = scheme.background.kenBurns.name.lowercase(),
+                            kenBurnsLabel = schemeBackground.kenBurns.name.lowercase(),
                             onPick = {
                                 isSelectingBackground = true
                                 pendingSlotId = null

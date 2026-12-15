@@ -363,7 +363,7 @@ fun VoiceoverSheet(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(project.music.title, maxLines = 1)
+                        Text(project.music?.title.orEmpty(), maxLines = 1)
                         Text(
                             text = "Música del proyecto",
                             style = MaterialTheme.typography.bodySmall,
