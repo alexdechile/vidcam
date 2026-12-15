@@ -2,6 +2,15 @@
 
 ## Último Realizado
 
+- **2026-12-14**: Versión Linux Desktop (`:desktop` Compose Multiplatform + módulo compartido `:core`) sin romper Android:
+  1. **Módulo compartido `:core`**:
+     - Se extrajeron 27 archivos Kotlin puros de JVM (`model/`, `model/scheme/`, DSP de audio `PcmDsp`/`Rnnoise`/`VoiceDoublerEngine`/`VoiceoverProcessor`/`WavFile`, `ProjectStore`, `SchemeStore`, `UndoHistory`, `ExportLog`, `Stickers`, `TimeUtils`) manteniendo exactamente los mismos paquetes para que `:app` (Android) siga intacto.
+  2. **Aplicación de escritorio Linux (`:desktop` — VidCam Studio)**:
+     - UI en Compose for Desktop + Material 3 oscuro con 3 paneles: herramientas/medios a la izquierda, lienzo 9:16 interactivo con arrastrar/play/scrubber al centro e inspector a la derecha.
+     - Comparte los 28 stickers PNG directo desde `app/src/main/assets` sin duplicar archivos, soporta pegar stickers/imágenes del portapapeles (`Ctrl+V`), proyectos JSON compatibles con Android (`~/.local/share/vidcam/projects`), esquemas por etapas, grabación de voz en off vía `TargetDataLine` (48 kHz mono) + doblaje, música local o por URL con `yt-dlp`, subtítulos y exportación real a **PNG 1080×1920** y **MP4 H.264/AAC vía FFmpeg** (`~/Videos/VidCam`).
+  3. **CI paralelo en GitHub Actions (`.github/workflows/ci.yml`)**:
+     - Nuevo job `desktop-linux` que ejecuta `:core:test`, `:desktop:test` y empaqueta el instalador nativo `.deb` (`vidcam-linux-deb`) junto al build habitual de Android.
+
 - **2026-12-14**: Eliminación del asistente IA on-device, 21 stickers nuevos (28 en total) y soporte para stickers/GIFs/emojis del teclado:
   1. **Limpieza completa de IA on-device**:
      - Se eliminaron `OnDeviceAiEngine`, `LocalAiModelStore`, `OnDeviceAiSheet`, sus tests unitarios, la dependencia `com.google.mediapipe:tasks-genai` en `gradle/libs.versions.toml` / `app/build.gradle.kts`, y el botón "IA" en `EditorScreen` / `EditorViewModel`.

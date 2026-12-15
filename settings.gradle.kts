@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "VidCam"
-include(":app")
+include(":core", ":app", ":desktop")
