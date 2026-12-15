@@ -97,7 +97,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.widget.EditText
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.ViewCompat
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Effect
@@ -146,7 +159,7 @@ import com.vidcam.app.model.hitTestLayers
 import com.vidcam.app.model.resolvedAlphaAt
 import com.vidcam.app.model.resolvedAt
 import com.vidcam.app.model.resolvedKeyframesAt
-import com.vidcam.app.ui.BUILT_IN_STICKERS
+import com.vidcam.app.ui.BUILT_IN_STICKER_ITEMS
 import com.vidcam.app.ui.CameraPreview
 import com.vidcam.app.ui.GOOGLE_FONT_NAMES
 import com.vidcam.app.ui.rememberGoogleFontFamily
@@ -202,7 +215,6 @@ fun EditorScreen(
     val voiceLevel by viewModel.voiceLevel.collectAsStateWithLifecycle()
     val voiceProcessing by viewModel.voiceProcessing.collectAsStateWithLifecycle()
     val transcribing by viewModel.transcribing.collectAsStateWithLifecycle()
-    val aiState by viewModel.aiState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -222,7 +234,6 @@ fun EditorScreen(
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showCaptionsSheet by remember { mutableStateOf(false) }
     var showSchemesSheet by remember { mutableStateOf(false) }
-    var showAiSheet by remember { mutableStateOf(false) }
     var pendingSchemeBinding by remember { mutableStateOf<com.vidcam.app.model.scheme.SchemeBinding?>(null) }
     var voiceRestartSignal by remember { mutableStateOf(0) }
     var pendingOpen by remember { mutableStateOf<SavedProject?>(null) }
@@ -473,8 +484,6 @@ fun EditorScreen(
                     onCaptions = { showCaptionsSheet = true },
                     captionsEnabled = project.outputDurationMs > 0L,
                     captionCount = project.captions.size,
-                    onAiAssist = { showAiSheet = true },
-                    aiModelReady = aiState.activeModelName != null,
                     motionRecording = motionRecording,
                     onToggleMotion = { viewModel.setMotionRecording(!motionRecording) },
                     recordSpeed = recordSpeed,
@@ -555,30 +564,6 @@ fun EditorScreen(
         )
     }
 
-    if (showAiSheet) {
-        OnDeviceAiSheet(
-            aiState = aiState,
-            onSelectModelUri = viewModel::selectAiModelUri,
-            onClearModel = viewModel::clearAiModel,
-            onReleaseEngine = viewModel::releaseAiEngine,
-            onGenerate = viewModel::generateText,
-            onInsertAsTextLayer = { text ->
-                viewModel.addTextLayer(text, null)
-                showAiSheet = false
-                viewModel.releaseAiEngine()
-            },
-            onCopied = {
-                scope.launch {
-                    snackbarHostState.showSnackbar("Texto copiado al portapapeles")
-                }
-            },
-            onDismiss = {
-                showAiSheet = false
-                viewModel.releaseAiEngine()
-            },
-        )
-    }
-
     if (showMusicSheet) {
         MusicSheet(viewModel = viewModel, onDismiss = { showMusicSheet = false })
     }
@@ -627,8 +612,16 @@ fun EditorScreen(
     if (showStickerDialog) {
         StickerPickerDialog(
             onDismiss = { showStickerDialog = false },
-            onPick = { path ->
+            onPickAsset = { path ->
                 viewModel.addPngLayer(Uri.parse(stickerAssetUri(path)))
+                showStickerDialog = false
+            },
+            onPickKeyboardImage = { uri ->
+                viewModel.addPngLayer(uri)
+                showStickerDialog = false
+            },
+            onPickKeyboardEmoji = { text ->
+                viewModel.addTextLayer(text, null)
                 showStickerDialog = false
             },
         )
@@ -1018,8 +1011,6 @@ private fun ControlsSection(
     onCaptions: () -> Unit,
     captionsEnabled: Boolean,
     captionCount: Int,
-    onAiAssist: () -> Unit,
-    aiModelReady: Boolean,
     motionRecording: Boolean,
     onToggleMotion: () -> Unit,
     recordSpeed: Float,
@@ -1112,10 +1103,6 @@ private fun ControlsSection(
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = onCaptions, enabled = captionsEnabled) {
                 Text(if (captionCount > 0) "Subs $captionCount" else "Subs")
-            }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = onAiAssist) {
-                Text(if (aiModelReady) "IA ✓" else "IA")
             }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(
@@ -2871,33 +2858,143 @@ private fun LayerBox(
 }
 
 @Composable
-private fun StickerPickerDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
+private fun StickerPickerDialog(
+    onDismiss: () -> Unit,
+    onPickAsset: (String) -> Unit,
+    onPickKeyboardImage: (Uri) -> Unit,
+    onPickKeyboardEmoji: (String) -> Unit,
+) {
     val context = LocalContext.current
+    val textColorArgb = MaterialTheme.colorScheme.onSurface.toArgb()
+    val hintColorArgb = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+    var keyboardText by remember { mutableStateOf("") }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Stickers") },
+        title = { Text("Stickers (${BUILT_IN_STICKER_ITEMS.size})") },
         text = {
-            LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                items(BUILT_IN_STICKERS) { path ->
-                    val bitmap = remember(path) {
-                        LayerBitmaps.decodePng(context, stickerAssetUri(path))
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(path) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Del teclado (stickers, Emoji Kitchen, GIFs o emojis)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        tonalElevation = 2.dp,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.weight(1f),
                     ) {
-                        if (bitmap != null) {
-                            Image(
-                                bitmap = bitmap.asImageBitmap(),
-                                contentDescription = path,
-                                modifier = Modifier.size(40.dp),
+                        AndroidView(
+                            factory = { ctx ->
+                                object : EditText(ctx) {
+                                    override fun onCreateInputConnection(
+                                        outAttrs: EditorInfo,
+                                    ): InputConnection? {
+                                        val ic = super.onCreateInputConnection(outAttrs) ?: return null
+                                        EditorInfoCompat.setContentMimeTypes(
+                                            outAttrs,
+                                            arrayOf("image/*"),
+                                        )
+                                        return InputConnectionCompat.createWrapper(this, ic, outAttrs)
+                                    }
+                                }.apply {
+                                    hint = "Toca y elige un sticker o emoji"
+                                    setTextColor(textColorArgb)
+                                    setHintTextColor(hintColorArgb)
+                                    background = null
+                                    setPadding(24, 18, 24, 18)
+                                    isSingleLine = true
+                                    addTextChangedListener(object : TextWatcher {
+                                        override fun beforeTextChanged(
+                                            s: CharSequence?,
+                                            start: Int,
+                                            count: Int,
+                                            after: Int,
+                                        ) = Unit
+
+                                        override fun onTextChanged(
+                                            s: CharSequence?,
+                                            start: Int,
+                                            before: Int,
+                                            count: Int,
+                                        ) {
+                                            keyboardText = s?.toString().orEmpty()
+                                        }
+
+                                        override fun afterTextChanged(s: Editable?) = Unit
+                                    })
+                                    ViewCompat.setOnReceiveContentListener(
+                                        this,
+                                        arrayOf("image/*"),
+                                    ) { _, payload ->
+                                        val pair = payload.partition { it.uri != null }
+                                        val uriContent = pair.first
+                                        val remaining = pair.second
+                                        if (uriContent != null && uriContent.clip.itemCount > 0) {
+                                            val uri = uriContent.clip.getItemAt(0).uri
+                                            if (uri != null) {
+                                                onPickKeyboardImage(uri)
+                                            }
+                                        }
+                                        remaining
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (keyboardText.isNotBlank()) {
+                        Button(
+                            onClick = { onPickKeyboardEmoji(keyboardText.trim()) },
+                        ) {
+                            Text("Usar")
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(300.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(BUILT_IN_STICKER_ITEMS, key = { it.path }) { item ->
+                        val bitmap = remember(item.path) {
+                            LayerBitmaps.decodePng(context, stickerAssetUri(item.path))
+                        }
+                        Column(
+                            modifier = Modifier
+                                .clickable { onPickAsset(item.path) }
+                                .padding(4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    contentDescription = item.label,
+                                    modifier = Modifier.size(48.dp),
+                                )
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Text(text = path.substringAfterLast('/').removeSuffix(".png"))
                     }
                 }
             }

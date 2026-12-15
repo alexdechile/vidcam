@@ -2,6 +2,14 @@
 
 ## Último Realizado
 
+- **2026-12-14**: Eliminación del asistente IA on-device, 21 stickers nuevos (28 en total) y soporte para stickers/GIFs/emojis del teclado:
+  1. **Limpieza completa de IA on-device**:
+     - Se eliminaron `OnDeviceAiEngine`, `LocalAiModelStore`, `OnDeviceAiSheet`, sus tests unitarios, la dependencia `com.google.mediapipe:tasks-genai` en `gradle/libs.versions.toml` / `app/build.gradle.kts`, y el botón "IA" en `EditorScreen` / `EditorViewModel`.
+  2. **Catálogo ampliado a 28 stickers integrados (`Stickers.kt` y `assets/stickers/`)**:
+     - Se generaron 21 stickers PNG 512×512 con alfa y contorno blanco (fuego, rayo, corona, trofeo, cohete, fiesta, me gusta, NUEVO, LIVE, OFERTA, TOP, atención, pregunta, diana, play, música, micrófono, cámara, ubicación, reloj y sol) y se reorganizó `StickerPickerDialog` en una grilla visual de 4 columnas con nombres en español.
+  3. **Stickers, GIFs y emojis directo desde el teclado (`StickerPickerDialog`)**:
+     - Se incorporó un campo con `ViewCompat.setOnReceiveContentListener` (`image/*`) y `InputConnectionCompat.createWrapper` para aceptar stickers de Gboard/Samsung/SwiftKey, Emoji Kitchen y GIFs animados directo como capa PNG/GIF, además del botón **"Usar"** para insertar emojis escritos como capa de texto.
+
 - **2026-11-15**: Asistente de IA on-device 100% offline con Google AI Edge (`com.google.mediapipe:tasks-genai`, change OpenSpec `add-on-device-ai-edge`):
   1. **Dependencia ligera sin pesos en la APK (`gradle/libs.versions.toml`, `app/build.gradle.kts`)**:
      - Se integró `com.google.mediapipe:tasks-genai:0.10.35` manteniendo la APK liviana; los modelos `.task` o `.litertlm` se cargan externamente desde el almacenamiento del dispositivo.
